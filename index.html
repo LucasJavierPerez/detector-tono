@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Detector de tono</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16181b);--ink:light-dark(#15171a,#eceef0);--soft:light-dark(#f1f3f5,#23262a);--line:light-dark(#d9dde1,#33373c);--mut:light-dark(#5d646b,#a2a9b0);--angry:#d6332a;--frustrated:#c77700;--happy:#1f8f4e;--neutral:#6b7280}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;padding:0 max(16px,env(safe-area-inset-left,0px))}
+.wrap{width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;flex:1;min-height:0}
+h1{font-size:28px;line-height:1.1;letter-spacing:-.02em;margin:20px 0 4px}
+.sub{color:var(--mut);margin:0 0 12px;font-size:15px}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:12px 0}
+.msg{align-self:flex-end;width:min(85%,420px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.bubble{background:var(--soft);border:1px solid var(--line);border-radius:16px 16px 4px 16px;padding:10px 14px;overflow-wrap:anywhere}
+.chip{font-size:14px;font-weight:600;color:#fff;border-radius:999px;padding:3px 12px}
+.note{font-size:14px;color:var(--mut)}
+.note.err{color:var(--angry)}
+.bars{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;gap:4px 8px;align-items:center;font-size:13px;color:var(--mut)}
+.track{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.fill{height:100%;border-radius:4px}
+.pct{text-align:right;font-variant-numeric:tabular-nums}
+.empty{color:var(--mut);text-align:center;margin:auto 0}
+form{display:flex;gap:8px;padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+input{flex:1;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:0 18px;min-height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Detector de tono</h1>
+  <p class="sub">Escribí como si fueras un cliente. Jev (TypeSafe) estima si está enojado, frustrado, feliz o neutral.</p>
+  <div id="log"><p class="empty" id="empty">Probá con: “Es la tercera vez que les escribo y nadie me resuelve nada”</p></div>
+  <form id="f">
+    <input id="t" maxlength="1000" autocomplete="off" placeholder="Mensaje del cliente…" aria-label="Mensaje del cliente">
+    <button id="b" type="submit">Enviar</button>
+  </form>
+</div>
+<script>
+{
+const API = "https://detector-tono.l-perez.workers.dev";
+const TONES = [["angry","Enojado"],["frustrated","Frustrado"],["happy","Feliz"],["neutral","Neutral"]];
+const LABEL = Object.fromEntries(TONES);
+const log = document.getElementById("log");
+const input = document.getElementById("t");
+const btn = document.getElementById("b");
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+function renderResult(box, data) {
+  box.replaceChildren();
+  const chip = el("span", "chip", LABEL[data.choice] || data.choice);
+  chip.style.background = `var(--${data.choice}, var(--neutral))`;
+  const bars = el("div", "bars");
+  for (const [key, name] of TONES) {
+    const p = Number(data.probabilities?.[key] || 0);
+    const track = el("div", "track");
+    const fill = el("div", "fill");
+    fill.style.width = (p * 100) + "%";
+    fill.style.background = `var(--${key})`;
+    track.append(fill);
+    bars.append(el("span", null, name), track, el("span", "pct", Math.round(p * 100) + "%"));
+  }
+  box.append(chip, bars);
+}
+
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  document.getElementById("empty")?.remove();
+  const msg = el("div", "msg");
+  const result = el("div", "msg");
+  result.style.width = "100%";
+  result.append(el("span", "note", "Analizando…"));
+  msg.append(el("div", "bubble", text), result);
+  log.append(msg);
+  log.scrollTop = log.scrollHeight;
+  input.value = "";
+  btn.disabled = true;
+  try {
+    const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) });
+    const data = await res.json();
+    if (!res.ok || !data.choice) throw new Error(data.error || "error");
+    renderResult(result, data);
+  } catch (err) {
+    result.replaceChildren(el("span", "note err", "No se pudo analizar. Probá de nuevo en un momento."));
+  } finally {
+    btn.disabled = false;
+    input.focus();
+    log.scrollTop = log.scrollHeight;
+  }
+});
+}
+</script>
+</body>
+</html>
